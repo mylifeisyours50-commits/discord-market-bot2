@@ -1,0 +1,59 @@
+import discord
+from discord.ext import commands
+
+intents = discord.Intents.default()
+intents.message_content = True  # Required for reading messages
+
+bot = commands.Bot(command_prefix='!', intents=intents)
+
+# Store orders in a dict: order_id -> {user_id, status}
+orders = {}
+
+ORDER_STATUS_CHANNEL_ID = 1424356902766121031  # Replace with your actual #order-status channel ID
+
+@bot.event
+async def on_ready():
+    print(f'Bot connected as {bot.user}')
+
+@bot.command(name='addorder')
+@commands.has_permissions(administrator=True)
+async def add_order(ctx, user: discord.Member, order_id: str):
+    if order_id in orders:
+        await ctx.send(f"❌ Order ID `{order_id}` כבר קיים.")
+        return
+    orders[order_id] = {'user_id': user.id, 'status': 'בתהליך'}
+    await ctx.send(f"✅ הזמנה `{order_id}` נוספה עבור {user.mention}.")
+    channel = bot.get_channel(ORDER_STATUS_CHANNEL_ID)
+    if channel:
+        await channel.send(f"🔔 הזמנה של {user.mention} עם מזהה `{order_id}` נוספה למעקב, סטטוס: **בתהליך**.")
+
+@bot.command(name='status')
+@commands.has_permissions(administrator=True)
+async def update_status(ctx, order_id: str, *, status: str):
+    if order_id not in orders:
+        await ctx.send(f"❌ לא נמצאה הזמנה עם מזהה `{order_id}`.")
+        return
+    orders[order_id]['status'] = status
+    user_id = orders[order_id]['user_id']
+    user = ctx.guild.get_member(user_id)
+    channel = bot.get_channel(ORDER_STATUS_CHANNEL_ID)
+    if channel and user:
+        await channel.send(f"📊 סטטוס ההזמנה `{order_id}` של {user.mention} עודכן ל: **{status}**.")
+        await ctx.send(f"✅ סטטוס ההזמנה עודכן בהצלחה.")
+    else:
+        await ctx.send("❌ שגיאה בשליחת ההודעה בערוץ הסטטוס.")
+
+@bot.command(name='orders')
+@commands.has_permissions(administrator=True)
+async def list_orders(ctx):
+    if not orders:
+        await ctx.send("אין הזמנות כרגע.")
+        return
+    msg = "📋 **רשימת הזמנות:**\n"
+    for oid, data in orders.items():
+        user = ctx.guild.get_member(data['user_id'])
+        username = user.display_name if user else "משתמש לא נמצא"
+        msg += f"- `{oid}`: {username}, סטטוס: {data['status']}\n"
+    await ctx.send(msg)
+
+bot.run('MTQyNDM2MTM2MzkxNTkzNTgyNw.GGoP07.7NpaKiHHnvsQYWw7kTNggb5MBN0Lp4PuEzJ51c')
